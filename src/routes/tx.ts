@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { transferHbar } from '../agent';
 import { requireTxAccess } from '../auth';
 import { HttpError } from '../errors';
+import { persist } from '../persistence';
 import { generatePremiumReport } from '../agentPlayers';
 import { BUY_IN_HBAR, addLog, claimPendingTx, paidExecutions, redactedGame, releasePendingTx } from '../gameState';
 import { startHand } from './game';
@@ -19,6 +20,15 @@ txRouter.post('/tx/confirm', async (req, res, next) => {
     const { txId } = confirmSchema.parse(req.body);
     const game = requireTxAccess(txId, req);
     const pendingTx = claimPendingTx(txId);
+    try {
+      // Record the in-flight transfer on disk BEFORE any HBAR moves. If the server dies
+      // mid-transfer it restarts with this transaction parked as 'needs-review' instead of
+      // 'pending', so nobody retries it blindly and pays twice.
+      persist({ strict: true });
+    } catch {
+      releasePendingTx(pendingTx);
+      throw new HttpError(503, 'Could not record the transaction; nothing was sent');
+    }
 
     let transfer;
     try {
@@ -35,6 +45,7 @@ txRouter.post('/tx/confirm', async (req, res, next) => {
 
     pendingTx.status = 'confirmed';
     pendingTx.hederaTxId = transfer.hederaTxId;
+    persist(); // the transfer is final on Hedera; record it before the slower follow-up steps
 
     if (pendingTx.purpose === 'buy-in') {
       game.pot = Number((game.pot + pendingTx.amountHbar).toFixed(8));

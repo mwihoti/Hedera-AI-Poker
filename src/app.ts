@@ -3,6 +3,7 @@ import express, { type Express } from 'express';
 import cors from 'cors';
 import { corsOptions, securityHeaders } from './security';
 import { createErrorHandler } from './errorHandler';
+import { persist } from './persistence';
 import { rateLimit } from './rateLimit';
 import { gameRouter } from './routes/game';
 import { paidAgentRouter } from './routes/paidAgent';
@@ -66,6 +67,12 @@ export function createApp(options: { rateLimits?: RateLimits } = {}): Express {
 
   app.get('/health', (_req, res) => {
     res.json({ ok: true });
+  });
+
+  // Save state after every request that can change it (no-op when persistence is not initialised).
+  app.use((req, res, next) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') res.on('finish', () => persist());
+    next();
   });
 
   app.use(rateLimit(limits.global));
