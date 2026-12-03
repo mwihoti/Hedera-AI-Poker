@@ -29,3 +29,35 @@ test('a higher pair beats a lower pair', () => {
   const low = evaluateBestHand(cards('KS KH 5D 4C 8D 7C 9H'));
   assert.ok(high.score[1] > low.score[1]);
 });
+
+import { createDeck, shuffle } from './pokerPlugin';
+
+test('shuffle keeps all 52 unique cards and does not mutate its input', () => {
+  const deck = createDeck();
+  const before = [...deck];
+  const shuffled = shuffle(deck);
+  assert.deepEqual(deck, before);
+  assert.equal(shuffled.length, 52);
+  assert.equal(new Set(shuffled).size, 52);
+  assert.notDeepEqual(shuffled, deck);
+});
+
+test('shuffle does not use Math.random', () => {
+  const original = Math.random;
+  Math.random = () => {
+    throw new Error('Math.random must not be used for shuffling');
+  };
+  try {
+    shuffle(createDeck());
+  } finally {
+    Math.random = original;
+  }
+});
+
+test('every card can land in the first position', () => {
+  const seen = new Set<string>();
+  for (let run = 0; run < 3000 && seen.size < 52; run += 1) {
+    seen.add(shuffle(createDeck())[0]);
+  }
+  assert.equal(seen.size, 52);
+});

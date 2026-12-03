@@ -1,3 +1,4 @@
+import { randomInt } from 'crypto';
 import { z } from 'zod';
 import type { Client } from '@hiero-ledger/sdk';
 import type { Context, Plugin, Tool } from '@hashgraph/hedera-agent-kit';
@@ -39,14 +40,18 @@ function toCard(value: string): Card {
   return value as Card;
 }
 
-function createDeck(): Card[] {
+export function createDeck(): Card[] {
   return suits.flatMap((suit) => ranks.map((rank) => `${rank}${suit}` as Card));
 }
 
-function shuffle(deck: Card[]): Card[] {
+/**
+ * Fisher-Yates shuffle driven by the OS CSPRNG. Math.random() is predictable
+ * from a handful of outputs, which would let an observer reconstruct the deck.
+ */
+export function shuffle(deck: Card[]): Card[] {
   const shuffled = [...deck];
   for (let index = shuffled.length - 1; index > 0; index -= 1) {
-    const swapIndex = Math.floor(Math.random() * (index + 1));
+    const swapIndex = randomInt(index + 1);
     [shuffled[index], shuffled[swapIndex]] = [shuffled[swapIndex], shuffled[index]];
   }
   return shuffled;
