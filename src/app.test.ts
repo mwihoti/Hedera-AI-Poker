@@ -82,3 +82,26 @@ test('confirming an unknown transaction is a 404', async () => {
   });
   assert.equal(response.status, 404);
 });
+
+test('POST /game/new is rate limited before it can spend HBAR', async () => {
+  const limited = createApp({
+    rateLimits: {
+      global: { windowMs: 60_000, max: 1000 },
+      newGame: { windowMs: 60_000, max: 2 },
+      costly: { windowMs: 60_000, max: 1000 },
+    },
+  }).listen(0);
+  await new Promise((resolve) => limited.once('listening', resolve));
+  const url = `http://127.0.0.1:${(limited.address() as AddressInfo).port}/game/new`;
+  try {
+    const statuses: number[] = [];
+    for (let i = 0; i < 4; i += 1) statuses.push((await fetch(url, { method: 'POST' })).status);
+    // No Hedera credentials in the test env, so the first calls fail with 400; the rest must be 429.
+    assert.deepEqual(statuses.slice(2), [429, 429]);
+    assert.notEqual(statuses[0], 429);
+    const blocked = await fetch(url, { method: 'POST' });
+    assert.ok(Number(blocked.headers.get('retry-after')) >= 1);
+  } finally {
+    limited.close();
+  }
+});
