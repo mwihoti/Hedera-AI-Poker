@@ -51,6 +51,14 @@ function cardMarkup(card) {
   return `<span class="card">${card || '??'}</span>`;
 }
 
+function holeMarkup(player, phase) {
+  const cards = player.holeCards || [];
+  if (cards.length) return cards.map(cardMarkup).join('');
+  // Opponent cards are hidden by the server until showdown: show them face down.
+  const inPlay = phase && phase !== 'waiting';
+  return player.isAgent && inPlay ? '<span class="card">🂠</span><span class="card">🂠</span>' : '';
+}
+
 function renderTable(table) {
   els.gameId.textContent = table.id || state.gameId || '-';
   els.tokenId.textContent = table.tokenId || state.tokenId || '-';
@@ -66,7 +74,7 @@ function renderTable(table) {
       </div>
       <div>${player.chips} chips</div>
       <div>Bet: ${player.bet}</div>
-      <div class="hole">${(player.holeCards || []).map(cardMarkup).join('')}</div>
+      <div class="hole">${holeMarkup(player, table.phase)}</div>
     </article>
   `).join('');
   els.log.innerHTML = (table.log || []).slice().reverse().map((entry) => `<li>${entry.message}</li>`).join('');

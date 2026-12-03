@@ -118,8 +118,24 @@ export function requireGame(gameId: string): GameState {
   return game;
 }
 
+/**
+ * The table as the human player may see it: opponents' hole cards stay hidden
+ * until showdown (and folded hands are never shown). Everything shown to the
+ * client, and everything sent to the language model for the human's advice or
+ * explanations, must go through this view; otherwise it leaks the AI hands.
+ */
+export function redactedGame(game: GameState): GameState {
+  const reveal = game.phase === 'showdown' || game.phase === 'complete';
+  return {
+    ...game,
+    players: game.players.map((player) => (
+      !player.isAgent || (reveal && !player.folded) ? { ...player } : { ...player, holeCards: [] }
+    )),
+  };
+}
+
 export function publicTable(game: GameState): Omit<GameState, 'remainingDeck'> {
-  const { remainingDeck: _remainingDeck, ...table } = game;
+  const { remainingDeck: _remainingDeck, ...table } = redactedGame(game);
   return table;
 }
 

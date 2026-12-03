@@ -3,7 +3,7 @@ import { randomUUID } from 'crypto';
 import { z } from 'zod';
 import { transferHbar } from '../agent';
 import { generatePremiumReport } from '../agentPlayers';
-import { BUY_IN_HBAR, addLog, claimPendingTx, pendingTxs, paidExecutions, releasePendingTx, requireGame } from '../gameState';
+import { BUY_IN_HBAR, addLog, claimPendingTx, pendingTxs, paidExecutions, redactedGame, releasePendingTx, requireGame } from '../gameState';
 import { startHand } from './game';
 
 export const txRouter = Router();
@@ -58,7 +58,7 @@ txRouter.post('/tx/confirm', async (req, res, next) => {
     }
 
     if (pendingTx.purpose === 'agent-execution' && pendingTx.service === 'premium-report') {
-      const report = await generatePremiumReport(game);
+      const report = await generatePremiumReport(redactedGame(game));
       const execution = {
         id: randomUUID(),
         gameId: game.id,

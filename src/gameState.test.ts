@@ -42,3 +42,44 @@ test('payout never exceeds the pot and is never negative', () => {
   assert.equal(payoutAmount({ pot: 1, fundedHbar: 0 }), 0);
   assert.equal(payoutAmount({ pot: -1, fundedHbar: 1 }), 0);
 });
+
+import { createGameState, publicTable, redactedGame, games } from './gameState';
+
+function dealtGame(phase: 'preflop' | 'showdown' | 'complete') {
+  games.clear();
+  const game = createGameState();
+  game.phase = phase;
+  game.remainingDeck = ['2C', '3C'];
+  game.players.forEach((player, index) => {
+    player.holeCards = [`${'A23K'[index]}S`, `${'KQJT'[index]}H`] as never;
+  });
+  return game;
+}
+
+test("opponents' hole cards are hidden before showdown, the human's are not", () => {
+  const view = redactedGame(dealtGame('preflop'));
+  assert.deepEqual(view.players[0].holeCards, ['AS', 'KH']);
+  for (const opponent of view.players.slice(1)) {
+    assert.deepEqual(opponent.holeCards, []);
+  }
+});
+
+test('redaction does not mutate the real game state', () => {
+  const game = dealtGame('preflop');
+  redactedGame(game);
+  assert.equal(game.players[1].holeCards.length, 2);
+});
+
+test('non-folded opponents are revealed at showdown, folded ones stay hidden', () => {
+  const game = dealtGame('showdown');
+  game.players[2].folded = true;
+  const view = redactedGame(game);
+  assert.equal(view.players[1].holeCards.length, 2);
+  assert.deepEqual(view.players[2].holeCards, []);
+});
+
+test('publicTable never exposes the remaining deck or hidden cards', () => {
+  const table = publicTable(dealtGame('preflop'));
+  assert.equal('remainingDeck' in table, false);
+  assert.deepEqual(table.players[3].holeCards, []);
+});
