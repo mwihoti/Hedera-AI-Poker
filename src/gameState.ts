@@ -1,4 +1,5 @@
 import { randomUUID } from 'crypto';
+import { HttpError } from './errors';
 
 export type Suit = 'C' | 'D' | 'H' | 'S';
 export type Rank = '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9' | 'T' | 'J' | 'Q' | 'K' | 'A';
@@ -116,7 +117,7 @@ export function addLog(game: GameState, message: string): void {
 export function requireGame(gameId: string): GameState {
   const game = games.get(gameId);
   if (!game) {
-    throw new Error(`Game ${gameId} was not found`);
+    throw new HttpError(404, `Game ${gameId} was not found`);
   }
   return game;
 }
@@ -155,13 +156,13 @@ export function queuePendingTx(input: Omit<PendingTx, 'txId' | 'status'>): Pendi
 export function requirePendingTx(txId: string): PendingTx {
   const tx = pendingTxs.get(txId);
   if (!tx) {
-    throw new Error(`Pending transaction ${txId} was not found`);
+    throw new HttpError(404, `Pending transaction ${txId} was not found`);
   }
   if (tx.status === 'processing') {
-    throw new Error(`Pending transaction ${txId} is already being processed`);
+    throw new HttpError(409, `Pending transaction ${txId} is already being processed`);
   }
   if (tx.status !== 'pending') {
-    throw new Error(`Pending transaction ${txId} has already been confirmed`);
+    throw new HttpError(409, `Pending transaction ${txId} has already been confirmed`);
   }
   return tx;
 }

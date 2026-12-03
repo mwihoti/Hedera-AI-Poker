@@ -114,3 +114,27 @@ test('responses carry security headers and no X-Powered-By', async () => {
   assert.equal(response.headers.get('x-powered-by'), null);
   assert.equal(response.headers.get('access-control-allow-origin'), null, 'no CORS by default');
 });
+
+test('oversized JSON bodies are rejected', async () => {
+  const response = await fetch(`${base}/tx/confirm`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ txId: 'x'.repeat(20_000) }),
+  });
+  assert.equal(response.status, 413);
+});
+
+test('malformed JSON is a 400, not a 500', async () => {
+  const response = await fetch(`${base}/tx/confirm`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: '{not json',
+  });
+  assert.equal(response.status, 400);
+});
+
+test('a request for an unknown game is a 404', async () => {
+  seedGame();
+  const response = await fetch(`${base}/table/no-such-game`, { headers: { [TOKEN_HEADER]: 'x' } });
+  assert.equal(response.status, 404);
+});

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { requireGameAccess, issueGameToken } from '../auth';
+import { HttpError } from '../errors';
 import { createPokerChipToken, dealCommunity, dealHands, evaluateWinner } from '../agent';
 import { agentTurnContext, decideAgentAction } from '../agentPlayers';
 import {
@@ -195,9 +196,9 @@ gameRouter.post('/game/:id/action', requireGameAccess(), async (req, res, next) 
     const { playerId, action, amount } = actionSchema.parse(req.body);
     const game = requireGame(req.params.id);
     const playerIndex = game.players.findIndex((player) => player.id === playerId);
-    if (playerIndex === -1) throw new Error(`Player ${playerId} is not seated at this table`);
-    if (game.phase === 'waiting') throw new Error('Confirm the buy-in before taking a poker action');
-    if (game.phase === 'showdown' || game.phase === 'complete') throw new Error('This hand has already ended');
+    if (playerIndex === -1) throw new HttpError(400, `Player ${playerId} is not seated at this table`);
+    if (game.phase === 'waiting') throw new HttpError(409, 'Confirm the buy-in before taking a poker action');
+    if (game.phase === 'showdown' || game.phase === 'complete') throw new HttpError(409, 'This hand has already ended');
 
     applyAction(game, playerIndex, action, amount);
     await runAgentTurns(game);

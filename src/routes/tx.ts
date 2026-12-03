@@ -3,6 +3,7 @@ import { randomUUID } from 'crypto';
 import { z } from 'zod';
 import { transferHbar } from '../agent';
 import { requireTxAccess } from '../auth';
+import { HttpError } from '../errors';
 import { generatePremiumReport } from '../agentPlayers';
 import { BUY_IN_HBAR, addLog, claimPendingTx, paidExecutions, redactedGame, releasePendingTx } from '../gameState';
 import { startHand } from './game';
@@ -29,7 +30,7 @@ txRouter.post('/tx/confirm', async (req, res, next) => {
       });
     } catch (error) {
       releasePendingTx(pendingTx);
-      throw error;
+      throw new HttpError(502, error instanceof Error ? error.message : 'Hedera transfer failed');
     }
 
     pendingTx.status = 'confirmed';
