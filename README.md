@@ -129,7 +129,11 @@ LLAMA_CLOUD_BASE_URL=https://api.llama.com/compat/v1
 LLAMA_CLOUD_MODEL=Llama-3.3-70B-Instruct
 PORT=3001
 BLOCKY402_FACILITATOR_URL=https://api.testnet.blocky402.com/v1
+HEDERA_NETWORK=testnet          # testnet (default) | previewnet | mainnet (also needs ALLOW_MAINNET=true)
+DATABASE_PATH=data/poker.sqlite # games and transactions survive restarts
 ```
+
+Requires Node 22.13 or newer (uses the built-in `node:sqlite`). See `.env.example` for every option.
 
 Run:
 
@@ -160,51 +164,75 @@ Get free Hedera testnet accounts and HBAR from https://portal.hedera.com.
 
 ## API Quick Start
 
+`POST /game/new` returns a secret `playerToken` **once** (the server stores only its hash). Every route that reads or changes a game must send it as the `x-player-token` header; requests without it get `401`.
+
 ```bash
+# Create a game; keep gameId and playerToken from the response
 curl -X POST http://localhost:3001/game/new
+
+export T="x-player-token: <playerToken>"
 curl http://localhost:3001/table/<gameId>/price
-curl http://localhost:3001/table/<gameId>/explain
-curl http://localhost:3001/table/<gameId>/advice
+curl -H "$T" http://localhost:3001/table/<gameId>
+curl -H "$T" http://localhost:3001/table/<gameId>/explain
+curl -H "$T" http://localhost:3001/table/<gameId>/advice
 curl -i http://localhost:3001/agent/paid-report/<gameId>
 curl -X POST http://localhost:3001/agent/paid-report/<gameId>/pay \
-  -H 'content-type: application/json' \
+  -H "$T" -H 'content-type: application/json' \
   -d '{"playerAccountId":"0.0.xxxxxxx"}'
 curl -X POST http://localhost:3001/game/<gameId>/join \
-  -H 'content-type: application/json' \
+  -H "$T" -H 'content-type: application/json' \
   -d '{"playerAccountId":"0.0.xxxxxxx"}'
 curl -X POST http://localhost:3001/tx/confirm \
-  -H 'content-type: application/json' \
+  -H "$T" -H 'content-type: application/json' \
   -d '{"txId":"<pendingTxId>"}'
 curl -X POST http://localhost:3001/game/<gameId>/action \
-  -H 'content-type: application/json' \
+  -H "$T" -H 'content-type: application/json' \
   -d '{"playerId":"human","action":"raise","amount":25}'
 ```
 
-## Demo Video Checklist
+## Tests
 
-- `/game/new` fires `CREATE_FUNGIBLE_TOKEN_TOOL`; show `txId`.
-- HashScan shows the token creation transaction.
-- `/table/:id/price` returns live Pyth HBAR/USD data.
-- Join creates a pending buy-in transaction.
-- Confirm buy-in fires `TRANSFER_HBAR_TOOL`.
-- HashScan shows player to pot HBAR transfer.
-- Use **Explain Table** and **Ask Llama**.
-- Use **Pay 0.1 HBAR Report** to show paid execution.
-- Show the `402 Payment Required` response from `/agent/paid-report/:id`.
-- Play through multiple streets.
-- Winner payout appears as a pending transaction.
-- Confirm payout fires `TRANSFER_HBAR_TOOL`.
-- HashScan shows pot to winner HBAR transfer.
+```bash
+npm run typecheck
+npm test
+```
 
-## Demo Video Link
-
-See X post: [URL]
-
-## Feedback
+Tests run offline (no Hedera credentials needed): hand evaluation, shuffle, authentication, rate limiting, error statuses, persistence across a simulated restart, and the HTTP layer.
 
 Required Agent Kit feedback issue:
 
 https://github.com/hashgraph/hedera-agent-kit-js/issues/new?template=agent_kit_feedback.yml
+
+## Security And Production Readiness
+
+This started as a hackathon demo. The `hardening` work closed the following gaps:
+
+| Area | What changed |
+| --- | --- |
+| Shuffle | `crypto.randomInt` instead of `Math.random`, which is predictable |
+| Double payment | `/tx/confirm` claims a transaction before transferring, so concurrent calls cannot pay twice |
+| Crash safety | An in-flight transfer is saved to disk before HBAR moves; after a crash it is parked as `needs-review` and never retried automatically |
+| Unfunded payouts | Winner payout is capped at HBAR actually deposited by buy-ins (play-chip bets never moved HBAR) |
+| Hidden cards | Opponent hole cards stay hidden until showdown, in API responses **and** in LLM prompts |
+| Access control | Per-game secret token (hash stored) required on every route that reads or changes a game |
+| Abuse limits | Per-IP rate limits, tight on `/game/new` (token creation costs HBAR) and LLM/HBAR endpoints; bounded game count |
+| Web hardening | Same-origin CORS by default, 10 kB body limit, CSP and security headers, model text escaped in the UI |
+| Errors | Correct 4xx/5xx statuses; internals hidden when `NODE_ENV=production` |
+| State | SQLite persistence (`node:sqlite`), restored on boot |
+| Network | `HEDERA_NETWORK` setting; mainnet refused unless `ALLOW_MAINNET=true` |
+
+### Not production-ready yet
+
+These are real blockers for mainnet and real users, and are **not** done:
+
+- **Wallet signing.** The server signs transfers with operator and pot keys from `.env`; a player cannot sign with their own wallet, and the demo only works when the "player" account is the operator. Real users need wallet signing (e.g. HashPack via WalletConnect): the server builds a transfer, the wallet signs, the server submits.
+- **Custody of the pot.** One server-held key controls the prize pot. Use a smart-contract escrow or a multi-signature account, and keep keys in a secrets manager or HSM.
+- **Provably fair dealing.** The shuffle is now secure but not verifiable by players. Use commit-reveal or a verifiable randomness source.
+- **Fixed table.** One human against three hardcoded AI players; no real multi-player lobby.
+- **Ties** in `evaluate_winner` go to the first player instead of splitting the pot.
+- **Single instance.** In-memory limiter and SQLite snapshots assume one process.
+- **Legal.** Real-money poker (HBAR buy-ins and payouts) is regulated gambling in most jurisdictions. Get legal advice on licensing and geo-restrictions before any mainnet launch.
+- **Audit.** No external security review has been done.
 
 ## Notes
 
