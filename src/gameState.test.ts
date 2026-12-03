@@ -29,3 +29,16 @@ test('a confirmed transaction cannot be claimed or released back to pending', ()
   assert.equal(claimed.status, 'confirmed');
   assert.throws(() => claimPendingTx(tx.txId), /already been confirmed/);
 });
+
+import { payoutAmount } from './gameState';
+
+test('payout is capped at the HBAR actually deposited', () => {
+  // Play-chip bets inflated the in-game pot to 3.5 but only 0.5 HBAR was ever deposited.
+  assert.equal(payoutAmount({ pot: 3.5, fundedHbar: 0.5 }), 0.5);
+});
+
+test('payout never exceeds the pot and is never negative', () => {
+  assert.equal(payoutAmount({ pot: 0.25, fundedHbar: 0.5 }), 0.25);
+  assert.equal(payoutAmount({ pot: 1, fundedHbar: 0 }), 0);
+  assert.equal(payoutAmount({ pot: -1, fundedHbar: 1 }), 0);
+});

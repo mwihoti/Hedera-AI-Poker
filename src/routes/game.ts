@@ -6,6 +6,7 @@ import {
   BUY_IN_HBAR,
   addLog,
   createGameState,
+  payoutAmount,
   publicTable,
   queuePendingTx,
   requireGame,
@@ -117,11 +118,17 @@ async function finishHand(game: GameState): Promise<void> {
   if (!winnerAccount || !potAccount) {
     throw new Error('HEDERA_ACCOUNT_ID and POT_ACCOUNT_ID are required to queue winner payout');
   }
+  const amountHbar = payoutAmount(game);
+  if (amountHbar <= 0) {
+    game.phase = 'complete';
+    addLog(game, 'No HBAR was deposited for this hand, so no payout is due.');
+    return;
+  }
   const payout = queuePendingTx({
     gameId: game.id,
     from: potAccount,
     to: winnerAccount,
-    amountHbar: Number(game.pot.toFixed(8)),
+    amountHbar,
     purpose: 'winner-payout',
     winnerIndex: winner.winnerIndex,
   });

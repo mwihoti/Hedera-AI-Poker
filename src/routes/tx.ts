@@ -42,6 +42,7 @@ txRouter.post('/tx/confirm', async (req, res, next) => {
 
     if (pendingTx.purpose === 'buy-in') {
       game.pot = Number((game.pot + pendingTx.amountHbar).toFixed(8));
+      game.fundedHbar = Number((game.fundedHbar + pendingTx.amountHbar).toFixed(8));
       game.players[0].chips -= Math.round(BUY_IN_HBAR * 100);
       addLog(game, `Buy-in confirmed on Hedera: ${transfer.hederaTxId ?? 'transaction submitted'}.`);
       if (game.phase === 'waiting') {
@@ -52,6 +53,7 @@ txRouter.post('/tx/confirm', async (req, res, next) => {
     if (pendingTx.purpose === 'winner-payout') {
       game.phase = 'complete';
       game.pot = 0;
+      game.fundedHbar = Number(Math.max(0, game.fundedHbar - pendingTx.amountHbar).toFixed(8));
       addLog(game, `Winner payout confirmed on Hedera: ${transfer.hederaTxId ?? 'transaction submitted'}.`);
     }
 

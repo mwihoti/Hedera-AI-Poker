@@ -57,6 +57,8 @@ export interface GameState {
   remainingDeck: Card[];
   players: PlayerState[];
   pot: number;
+  /** HBAR actually received by the pot account from confirmed buy-ins. */
+  fundedHbar: number;
   activePlayer: number;
   log: LogEntry[];
   pendingPayoutTxId?: string;
@@ -84,6 +86,7 @@ export function createGameState(tokenId?: string, tokenTxId?: string): GameState
       { id: 'river', name: 'River', chips: STARTING_CHIPS, bet: 0, folded: false, isAgent: true, holeCards: [] },
     ],
     pot: 0,
+    fundedHbar: 0,
     activePlayer: 0,
     log: [],
   };
@@ -91,6 +94,15 @@ export function createGameState(tokenId?: string, tokenTxId?: string): GameState
   games.set(game.id, game);
   addLog(game, `POKER table opened${tokenId ? ` with token ${tokenId}` : ''}.`);
   return game;
+}
+
+/**
+ * HBAR that may be paid out for a finished hand. The in-game pot also counts
+ * play-chip bets, which never moved any HBAR, so the payout is capped at what
+ * the pot account really received.
+ */
+export function payoutAmount(game: Pick<GameState, 'pot' | 'fundedHbar'>): number {
+  return Number(Math.max(0, Math.min(game.pot, game.fundedHbar)).toFixed(8));
 }
 
 export function addLog(game: GameState, message: string): void {
