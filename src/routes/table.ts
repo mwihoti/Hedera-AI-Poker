@@ -1,14 +1,15 @@
 import { Router } from 'express';
 import { getHbarUsdPrice } from '../agent';
+import { requireGameAccess } from '../auth';
 import { explainTable, getPlayerAdvice } from '../agentPlayers';
-import { BUY_IN_HBAR, publicTable, requireGame } from '../gameState';
+import { BUY_IN_HBAR, publicTable, redactedGame, requireGame } from '../gameState';
 
 export const tableRouter = Router();
 
 gameTableRoutes();
 
 function gameTableRoutes(): void {
-  tableRouter.get('/table/:id', (req, res, next) => {
+  tableRouter.get('/table/:id', requireGameAccess(), (req, res, next) => {
     try {
       res.json(publicTable(requireGame(req.params.id)));
     } catch (error) {
@@ -32,20 +33,20 @@ function gameTableRoutes(): void {
     }
   });
 
-  tableRouter.get('/table/:id/advice', async (req, res, next) => {
+  tableRouter.get('/table/:id/advice', requireGameAccess(), async (req, res, next) => {
     try {
       const game = requireGame(req.params.id);
-      const advice = await getPlayerAdvice(game);
+      const advice = await getPlayerAdvice(redactedGame(game));
       res.json(advice);
     } catch (error) {
       next(error);
     }
   });
 
-  tableRouter.get('/table/:id/explain', async (req, res, next) => {
+  tableRouter.get('/table/:id/explain', requireGameAccess(), async (req, res, next) => {
     try {
       const game = requireGame(req.params.id);
-      const explanation = await explainTable(game);
+      const explanation = await explainTable(redactedGame(game));
       res.json(explanation);
     } catch (error) {
       next(error);

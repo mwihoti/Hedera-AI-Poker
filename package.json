@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "ts-node --files src/server.ts",
     "build": "tsc",
-    "start": "node dist/server.js"
+    "start": "node dist/server.js",
+    "test": "node --require ts-node/register --test \"src/**/*.test.ts\"",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@hashgraph/hedera-agent-kit": "^4.0.0",
@@ -25,5 +27,8 @@
     "@types/node": "^25.9.1",
     "ts-node": "^10.9.2",
     "typescript": "^5.9.3"
+  },
+  "engines": {
+    "node": ">=22.13"
   }
 }

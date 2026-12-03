@@ -1,5 +1,6 @@
 const state = {
   gameId: '',
+  playerToken: '',
   tokenId: '',
   pendingTx: null,
 };
@@ -36,10 +37,10 @@ function setStatus(message) {
 }
 
 async function api(path, options = {}) {
-  const response = await fetch(path, {
-    headers: { 'content-type': 'application/json' },
-    ...options,
-  });
+  const headers = { 'content-type': 'application/json' };
+  // Secret issued once by POST /game/new; the server only accepts requests that carry it.
+  if (state.playerToken) headers['x-player-token'] = state.playerToken;
+  const response = await fetch(path, { ...options, headers: { ...headers, ...options.headers } });
   const data = await response.json();
   if (!response.ok) {
     throw new Error(data.error || `Request failed: ${response.status}`);
@@ -47,8 +48,23 @@ async function api(path, options = {}) {
   return data;
 }
 
+// Log lines and names can contain model-written text; never put them in markup unescaped.
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (char) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  })[char]);
+}
+
 function cardMarkup(card) {
-  return `<span class="card">${card || '??'}</span>`;
+  return `<span class="card">${escapeHtml(card || '??')}</span>`;
+}
+
+function holeMarkup(player, phase) {
+  const cards = player.holeCards || [];
+  if (cards.length) return cards.map(cardMarkup).join('');
+  // Opponent cards are hidden by the server until showdown: show them face down.
+  const inPlay = phase && phase !== 'waiting';
+  return player.isAgent && inPlay ? '<span class="card">🂠</span><span class="card">🂠</span>' : '';
 }
 
 function renderTable(table) {
@@ -61,15 +77,15 @@ function renderTable(table) {
   els.players.innerHTML = (table.players || []).map((player) => `
     <article class="player ${player.folded ? 'folded' : ''}">
       <div class="player-name">
-        <span>${player.name}</span>
+        <span>${escapeHtml(player.name)}</span>
         <small>${player.isAgent ? 'AI' : 'Human'}</small>
       </div>
-      <div>${player.chips} chips</div>
-      <div>Bet: ${player.bet}</div>
-      <div class="hole">${(player.holeCards || []).map(cardMarkup).join('')}</div>
+      <div>${escapeHtml(player.chips)} chips</div>
+      <div>Bet: ${escapeHtml(player.bet)}</div>
+      <div class="hole">${holeMarkup(player, table.phase)}</div>
     </article>
   `).join('');
-  els.log.innerHTML = (table.log || []).slice().reverse().map((entry) => `<li>${entry.message}</li>`).join('');
+  els.log.innerHTML = (table.log || []).slice().reverse().map((entry) => `<li>${escapeHtml(entry.message)}</li>`).join('');
   els.actions.forEach((button) => {
     button.disabled = !table.id || table.phase === 'waiting' || table.phase === 'complete';
   });
@@ -101,6 +117,7 @@ els.newGame.addEventListener('click', async () => {
     setStatus('Creating token...');
     const result = await api('/game/new', { method: 'POST' });
     state.gameId = result.gameId;
+    state.playerToken = result.playerToken || '';
     state.tokenId = result.tokenId || '';
     els.price.disabled = false;
     els.join.disabled = false;

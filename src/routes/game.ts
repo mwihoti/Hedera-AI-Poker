@@ -1,11 +1,14 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { requireGameAccess, issueGameToken } from '../auth';
+import { HttpError } from '../errors';
 import { createPokerChipToken, dealCommunity, dealHands, evaluateWinner } from '../agent';
 import { agentTurnContext, decideAgentAction } from '../agentPlayers';
 import {
   BUY_IN_HBAR,
   addLog,
   createGameState,
+  payoutAmount,
   publicTable,
   queuePendingTx,
   requireGame,
@@ -117,11 +120,17 @@ async function finishHand(game: GameState): Promise<void> {
   if (!winnerAccount || !potAccount) {
     throw new Error('HEDERA_ACCOUNT_ID and POT_ACCOUNT_ID are required to queue winner payout');
   }
+  const amountHbar = payoutAmount(game);
+  if (amountHbar <= 0) {
+    game.phase = 'complete';
+    addLog(game, 'No HBAR was deposited for this hand, so no payout is due.');
+    return;
+  }
   const payout = queuePendingTx({
     gameId: game.id,
     from: potAccount,
     to: winnerAccount,
-    amountHbar: Number(game.pot.toFixed(8)),
+    amountHbar,
     purpose: 'winner-payout',
     winnerIndex: winner.winnerIndex,
   });
@@ -151,14 +160,16 @@ async function progressHand(game: GameState): Promise<void> {
 gameRouter.post('/game/new', async (_req, res, next) => {
   try {
     const token = await createPokerChipToken();
-    const game = createGameState(token.tokenId, token.txId);
-    res.json({ gameId: game.id, tokenId: token.tokenId, txId: token.txId, raw: token.raw });
+    const { token: playerToken, hash } = issueGameToken();
+    const game = createGameState(token.tokenId, token.txId, hash);
+    // The player token is shown exactly once; the server keeps only its hash.
+    res.json({ gameId: game.id, playerToken, tokenId: token.tokenId, txId: token.txId, raw: token.raw });
   } catch (error) {
     next(error);
   }
 });
 
-gameRouter.post('/game/:id/join', async (req, res, next) => {
+gameRouter.post('/game/:id/join', requireGameAccess(), async (req, res, next) => {
   try {
     const { playerAccountId } = joinSchema.parse(req.body);
     const game = requireGame(req.params.id);
@@ -180,14 +191,14 @@ gameRouter.post('/game/:id/join', async (req, res, next) => {
   }
 });
 
-gameRouter.post('/game/:id/action', async (req, res, next) => {
+gameRouter.post('/game/:id/action', requireGameAccess(), async (req, res, next) => {
   try {
     const { playerId, action, amount } = actionSchema.parse(req.body);
     const game = requireGame(req.params.id);
     const playerIndex = game.players.findIndex((player) => player.id === playerId);
-    if (playerIndex === -1) throw new Error(`Player ${playerId} is not seated at this table`);
-    if (game.phase === 'waiting') throw new Error('Confirm the buy-in before taking a poker action');
-    if (game.phase === 'showdown' || game.phase === 'complete') throw new Error('This hand has already ended');
+    if (playerIndex === -1) throw new HttpError(400, `Player ${playerId} is not seated at this table`);
+    if (game.phase === 'waiting') throw new HttpError(409, 'Confirm the buy-in before taking a poker action');
+    if (game.phase === 'showdown' || game.phase === 'complete') throw new HttpError(409, 'This hand has already ended');
 
     applyAction(game, playerIndex, action, amount);
     await runAgentTurns(game);
