@@ -7,7 +7,11 @@ export type Card = `${Rank}${Suit}`;
 export type GamePhase = 'waiting' | 'preflop' | 'flop' | 'turn' | 'river' | 'showdown' | 'complete';
 export type PokerAction = 'fold' | 'call' | 'check' | 'raise';
 export type PendingTxPurpose = 'buy-in' | 'winner-payout' | 'agent-execution';
-export type PendingTxStatus = 'pending' | 'processing' | 'confirmed';
+/**
+ * 'needs-review' is a transfer that was in flight when the server stopped: it may or
+ * may not have reached Hedera, so it is never retried automatically (that could pay twice).
+ */
+export type PendingTxStatus = 'pending' | 'processing' | 'confirmed' | 'needs-review';
 
 export interface PlayerState {
   id: string;
@@ -65,6 +69,12 @@ export interface GameState {
   activePlayer: number;
   log: LogEntry[];
   pendingPayoutTxId?: string;
+}
+
+export interface Snapshot {
+  games: GameState[];
+  pendingTxs: PendingTx[];
+  paidExecutions: PaidExecution[];
 }
 
 export const BUY_IN_HBAR = 0.5;
@@ -182,6 +192,9 @@ export function requirePendingTx(txId: string): PendingTx {
   if (tx.status === 'processing') {
     throw new HttpError(409, `Pending transaction ${txId} is already being processed`);
   }
+  if (tx.status === 'needs-review') {
+    throw new HttpError(409, `Pending transaction ${txId} was interrupted and must be checked on Hedera before retrying`);
+  }
   if (tx.status !== 'pending') {
     throw new HttpError(409, `Pending transaction ${txId} has already been confirmed`);
   }
@@ -204,4 +217,34 @@ export function releasePendingTx(tx: PendingTx): void {
   if (tx.status === 'processing') {
     tx.status = 'pending';
   }
+}
+
+export function snapshotState(): Snapshot {
+  return {
+    games: [...games.values()],
+    pendingTxs: [...pendingTxs.values()],
+    paidExecutions: [...paidExecutions.values()],
+  };
+}
+
+/**
+ * Replace the in-memory state with a stored snapshot. Transfers that were in flight
+ * when the server stopped are parked as 'needs-review' instead of being retried.
+ * Returns how many were parked.
+ */
+export function restoreState(snapshot: Snapshot): number {
+  games.clear();
+  pendingTxs.clear();
+  paidExecutions.clear();
+  snapshot.games.forEach((game) => games.set(game.id, game));
+  let parked = 0;
+  for (const tx of snapshot.pendingTxs) {
+    if (tx.status === 'processing') {
+      tx.status = 'needs-review';
+      parked += 1;
+    }
+    pendingTxs.set(tx.txId, tx);
+  }
+  snapshot.paidExecutions.forEach((execution) => paidExecutions.set(execution.txId, execution));
+  return parked;
 }
