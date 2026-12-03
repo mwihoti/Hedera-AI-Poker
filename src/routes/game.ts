@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { requireGameAccess, issueGameToken } from '../auth';
 import { createPokerChipToken, dealCommunity, dealHands, evaluateWinner } from '../agent';
 import { agentTurnContext, decideAgentAction } from '../agentPlayers';
 import {
@@ -158,14 +159,16 @@ async function progressHand(game: GameState): Promise<void> {
 gameRouter.post('/game/new', async (_req, res, next) => {
   try {
     const token = await createPokerChipToken();
-    const game = createGameState(token.tokenId, token.txId);
-    res.json({ gameId: game.id, tokenId: token.tokenId, txId: token.txId, raw: token.raw });
+    const { token: playerToken, hash } = issueGameToken();
+    const game = createGameState(token.tokenId, token.txId, hash);
+    // The player token is shown exactly once; the server keeps only its hash.
+    res.json({ gameId: game.id, playerToken, tokenId: token.tokenId, txId: token.txId, raw: token.raw });
   } catch (error) {
     next(error);
   }
 });
 
-gameRouter.post('/game/:id/join', async (req, res, next) => {
+gameRouter.post('/game/:id/join', requireGameAccess(), async (req, res, next) => {
   try {
     const { playerAccountId } = joinSchema.parse(req.body);
     const game = requireGame(req.params.id);
@@ -187,7 +190,7 @@ gameRouter.post('/game/:id/join', async (req, res, next) => {
   }
 });
 
-gameRouter.post('/game/:id/action', async (req, res, next) => {
+gameRouter.post('/game/:id/action', requireGameAccess(), async (req, res, next) => {
   try {
     const { playerId, action, amount } = actionSchema.parse(req.body);
     const game = requireGame(req.params.id);

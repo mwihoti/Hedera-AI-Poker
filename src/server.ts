@@ -3,6 +3,7 @@ import path from 'path';
 import express, { type ErrorRequestHandler } from 'express';
 import cors from 'cors';
 import { resolveNetwork } from './config';
+import { HttpError } from './errors';
 import { gameRouter } from './routes/game';
 import { paidAgentRouter } from './routes/paidAgent';
 import { tableRouter } from './routes/table';
@@ -52,6 +53,10 @@ app.use(paidAgentRouter);
 app.use(txRouter);
 
 const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
+  if (error instanceof HttpError) {
+    res.status(error.status).json({ error: error.message });
+    return;
+  }
   const message = error instanceof Error ? error.message : 'Unexpected server error';
   res.status(400).json({ error: message });
 };

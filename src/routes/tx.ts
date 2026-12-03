@@ -2,8 +2,9 @@ import { Router } from 'express';
 import { randomUUID } from 'crypto';
 import { z } from 'zod';
 import { transferHbar } from '../agent';
+import { requireTxAccess } from '../auth';
 import { generatePremiumReport } from '../agentPlayers';
-import { BUY_IN_HBAR, addLog, claimPendingTx, pendingTxs, paidExecutions, redactedGame, releasePendingTx, requireGame } from '../gameState';
+import { BUY_IN_HBAR, addLog, claimPendingTx, paidExecutions, redactedGame, releasePendingTx } from '../gameState';
 import { startHand } from './game';
 
 export const txRouter = Router();
@@ -12,16 +13,10 @@ const confirmSchema = z.object({
   txId: z.string().min(1),
 });
 
-function requirePendingGameId(txId: string): string {
-  const tx = pendingTxs.get(txId);
-  if (!tx) throw new Error(`Pending transaction ${txId} was not found`);
-  return tx.gameId;
-}
-
 txRouter.post('/tx/confirm', async (req, res, next) => {
   try {
     const { txId } = confirmSchema.parse(req.body);
-    const game = requireGame(requirePendingGameId(txId));
+    const game = requireTxAccess(txId, req);
     const pendingTx = claimPendingTx(txId);
 
     let transfer;

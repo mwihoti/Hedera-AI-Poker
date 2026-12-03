@@ -1,6 +1,8 @@
 import { Buffer } from 'buffer';
 import { Router } from 'express';
 import { z } from 'zod';
+import { HttpError } from '../errors';
+import { assertGameAccess, requireGameAccess } from '../auth';
 import { paymentNetwork } from '../config';
 import {
   PREMIUM_REPORT_HBAR,
@@ -55,7 +57,7 @@ paidAgentRouter.get('/agent/paid-report/:id', (req, res, next) => {
   }
 });
 
-paidAgentRouter.post('/agent/paid-report/:id/pay', (req, res, next) => {
+paidAgentRouter.post('/agent/paid-report/:id/pay', requireGameAccess(), (req, res, next) => {
   try {
     const { playerAccountId } = paidReportSchema.parse(req.body);
     const game = requireGame(req.params.id);
@@ -88,7 +90,8 @@ paidAgentRouter.post('/agent/paid-report/:id/pay', (req, res, next) => {
 paidAgentRouter.get('/agent/executions/:txId', (req, res, next) => {
   try {
     const execution = paidExecutions.get(req.params.txId);
-    if (!execution) throw new Error(`Paid execution ${req.params.txId} was not found`);
+    if (!execution) throw new HttpError(404, `Paid execution ${req.params.txId} was not found`);
+    assertGameAccess(requireGame(execution.gameId), req);
     res.json(execution);
   } catch (error) {
     next(error);

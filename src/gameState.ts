@@ -52,6 +52,8 @@ export interface GameState {
   id: string;
   tokenId?: string;
   tokenTxId?: string;
+  /** SHA-256 of the player's secret token; never sent to clients. */
+  tokenHash?: string;
   phase: GamePhase;
   communityCards: Card[];
   remainingDeck: Card[];
@@ -71,11 +73,12 @@ export const games = new Map<string, GameState>();
 export const pendingTxs = new Map<string, PendingTx>();
 export const paidExecutions = new Map<string, PaidExecution>();
 
-export function createGameState(tokenId?: string, tokenTxId?: string): GameState {
+export function createGameState(tokenId?: string, tokenTxId?: string, tokenHash?: string): GameState {
   const game: GameState = {
     id: randomUUID(),
     tokenId,
     tokenTxId,
+    tokenHash,
     phase: 'waiting',
     communityCards: [],
     remainingDeck: [],
@@ -134,8 +137,8 @@ export function redactedGame(game: GameState): GameState {
   };
 }
 
-export function publicTable(game: GameState): Omit<GameState, 'remainingDeck'> {
-  const { remainingDeck: _remainingDeck, ...table } = redactedGame(game);
+export function publicTable(game: GameState): Omit<GameState, 'remainingDeck' | 'tokenHash'> {
+  const { remainingDeck: _remainingDeck, tokenHash: _tokenHash, ...table } = redactedGame(game);
   return table;
 }
 

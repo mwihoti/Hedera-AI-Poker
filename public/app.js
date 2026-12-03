@@ -1,5 +1,6 @@
 const state = {
   gameId: '',
+  playerToken: '',
   tokenId: '',
   pendingTx: null,
 };
@@ -36,10 +37,10 @@ function setStatus(message) {
 }
 
 async function api(path, options = {}) {
-  const response = await fetch(path, {
-    headers: { 'content-type': 'application/json' },
-    ...options,
-  });
+  const headers = { 'content-type': 'application/json' };
+  // Secret issued once by POST /game/new; the server only accepts requests that carry it.
+  if (state.playerToken) headers['x-player-token'] = state.playerToken;
+  const response = await fetch(path, { ...options, headers: { ...headers, ...options.headers } });
   const data = await response.json();
   if (!response.ok) {
     throw new Error(data.error || `Request failed: ${response.status}`);
@@ -109,6 +110,7 @@ els.newGame.addEventListener('click', async () => {
     setStatus('Creating token...');
     const result = await api('/game/new', { method: 'POST' });
     state.gameId = result.gameId;
+    state.playerToken = result.playerToken || '';
     state.tokenId = result.tokenId || '';
     els.price.disabled = false;
     els.join.disabled = false;
