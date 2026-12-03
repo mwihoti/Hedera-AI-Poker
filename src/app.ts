@@ -1,6 +1,7 @@
 import path from 'path';
 import express, { type ErrorRequestHandler, type Express } from 'express';
 import cors from 'cors';
+import { corsOptions, securityHeaders } from './security';
 import { HttpError } from './errors';
 import { rateLimit } from './rateLimit';
 import { gameRouter } from './routes/game';
@@ -39,8 +40,12 @@ export function createApp(options: { rateLimits?: RateLimits } = {}): Express {
   // Behind a reverse proxy, set TRUST_PROXY to the number of proxy hops so req.ip is the real client.
   if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY) || process.env.TRUST_PROXY);
 
-  app.use(cors());
-  app.use(express.json());
+  app.disable('x-powered-by');
+  app.use(securityHeaders);
+  // Same-origin only unless CORS_ORIGINS lists extra browser origins.
+  const corsConfig = corsOptions();
+  if (corsConfig) app.use(cors(corsConfig));
+  app.use(express.json({ limit: '10kb' }));
   app.use(express.static(path.join(__dirname, '..', 'public')));
 
   app.get('/', (_req, res) => {

@@ -105,3 +105,12 @@ test('POST /game/new is rate limited before it can spend HBAR', async () => {
     limited.close();
   }
 });
+
+test('responses carry security headers and no X-Powered-By', async () => {
+  const response = await fetch(`${base}/health`);
+  assert.match(response.headers.get('content-security-policy') ?? '', /default-src 'self'/);
+  assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(response.headers.get('x-frame-options'), 'DENY');
+  assert.equal(response.headers.get('x-powered-by'), null);
+  assert.equal(response.headers.get('access-control-allow-origin'), null, 'no CORS by default');
+});
