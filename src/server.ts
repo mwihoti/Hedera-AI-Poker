@@ -2,11 +2,14 @@ import 'dotenv/config';
 import path from 'path';
 import express, { type ErrorRequestHandler } from 'express';
 import cors from 'cors';
+import { resolveNetwork } from './config';
 import { gameRouter } from './routes/game';
 import { paidAgentRouter } from './routes/paidAgent';
 import { tableRouter } from './routes/table';
 import { txRouter } from './routes/tx';
 
+// Fail fast on a bad or unconfirmed network setting, before serving requests.
+const network = resolveNetwork();
 const app = express();
 const port = Number(process.env.PORT ?? 3001);
 
@@ -56,5 +59,5 @@ const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
 app.use(errorHandler);
 
 app.listen(port, () => {
-  console.log(`Hedera AI Poker API listening on http://localhost:${port}`);
+  console.log(`Hedera AI Poker API listening on http://localhost:${port} (${network})`);
 });

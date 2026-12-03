@@ -1,6 +1,7 @@
 import { Buffer } from 'buffer';
 import { Router } from 'express';
 import { z } from 'zod';
+import { paymentNetwork } from '../config';
 import {
   PREMIUM_REPORT_HBAR,
   paidExecutions,
@@ -21,7 +22,7 @@ function paymentRequirement(gameId: string): Record<string, unknown> {
     accepts: [
       {
         scheme: 'exact',
-        network: 'hedera-testnet',
+        network: paymentNetwork(),
         asset: 'HBAR',
         maxAmountRequired: PREMIUM_REPORT_HBAR.toString(),
         resource,

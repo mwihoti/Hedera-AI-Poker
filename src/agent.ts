@@ -6,6 +6,7 @@ import { HederaLangchainToolkit } from '@hashgraph/hedera-agent-kit-langchain';
 import { pythPlugin as PythPlugin } from 'hak-pyth-plugin';
 import { pokerPlugin } from './pokerPlugin';
 import type { Card } from './gameState';
+import { resolveNetwork } from './config';
 
 interface InvokableTool {
   name?: string;
@@ -57,10 +58,13 @@ function parsePrivateKey(key: string, keyType: string): PrivateKey {
 }
 
 function createClient(accountId: string, privateKey: string, keyType: string): Client {
-  return Client.forTestnet().setOperator(
-    accountId,
-    parsePrivateKey(privateKey, keyType),
-  );
+  const network = resolveNetwork();
+  const client = network === 'mainnet'
+    ? Client.forMainnet()
+    : network === 'previewnet'
+      ? Client.forPreviewnet()
+      : Client.forTestnet();
+  return client.setOperator(accountId, parsePrivateKey(privateKey, keyType));
 }
 
 function createToolkit(client: Client): HederaLangchainToolkit {
