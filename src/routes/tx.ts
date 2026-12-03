@@ -3,7 +3,7 @@ import { randomUUID } from 'crypto';
 import { z } from 'zod';
 import { transferHbar } from '../agent';
 import { generatePremiumReport } from '../agentPlayers';
-import { BUY_IN_HBAR, addLog, paidExecutions, requireGame, requirePendingTx } from '../gameState';
+import { BUY_IN_HBAR, addLog, claimPendingTx, pendingTxs, paidExecutions, releasePendingTx, requireGame } from '../gameState';
 import { startHand } from './game';
 
 export const txRouter = Router();
@@ -12,18 +12,30 @@ const confirmSchema = z.object({
   txId: z.string().min(1),
 });
 
+function requirePendingGameId(txId: string): string {
+  const tx = pendingTxs.get(txId);
+  if (!tx) throw new Error(`Pending transaction ${txId} was not found`);
+  return tx.gameId;
+}
+
 txRouter.post('/tx/confirm', async (req, res, next) => {
   try {
     const { txId } = confirmSchema.parse(req.body);
-    const pendingTx = requirePendingTx(txId);
-    const game = requireGame(pendingTx.gameId);
+    const game = requireGame(requirePendingGameId(txId));
+    const pendingTx = claimPendingTx(txId);
 
-    const transfer = await transferHbar({
-      from: pendingTx.from,
-      to: pendingTx.to,
-      amountHbar: pendingTx.amountHbar,
-      purpose: pendingTx.purpose,
-    });
+    let transfer;
+    try {
+      transfer = await transferHbar({
+        from: pendingTx.from,
+        to: pendingTx.to,
+        amountHbar: pendingTx.amountHbar,
+        purpose: pendingTx.purpose,
+      });
+    } catch (error) {
+      releasePendingTx(pendingTx);
+      throw error;
+    }
 
     pendingTx.status = 'confirmed';
     pendingTx.hederaTxId = transfer.hederaTxId;

@@ -6,7 +6,7 @@ export type Card = `${Rank}${Suit}`;
 export type GamePhase = 'waiting' | 'preflop' | 'flop' | 'turn' | 'river' | 'showdown' | 'complete';
 export type PokerAction = 'fold' | 'call' | 'check' | 'raise';
 export type PendingTxPurpose = 'buy-in' | 'winner-payout' | 'agent-execution';
-export type PendingTxStatus = 'pending' | 'confirmed';
+export type PendingTxStatus = 'pending' | 'processing' | 'confirmed';
 
 export interface PlayerState {
   id: string;
@@ -126,8 +126,29 @@ export function requirePendingTx(txId: string): PendingTx {
   if (!tx) {
     throw new Error(`Pending transaction ${txId} was not found`);
   }
+  if (tx.status === 'processing') {
+    throw new Error(`Pending transaction ${txId} is already being processed`);
+  }
   if (tx.status !== 'pending') {
     throw new Error(`Pending transaction ${txId} has already been confirmed`);
   }
   return tx;
+}
+
+/**
+ * Atomically take ownership of a pending transaction before any await.
+ * Without this, two concurrent /tx/confirm calls both pass the status check
+ * while the first transfer is still in flight and pay out twice.
+ */
+export function claimPendingTx(txId: string): PendingTx {
+  const tx = requirePendingTx(txId);
+  tx.status = 'processing';
+  return tx;
+}
+
+/** Give a claimed transaction back after a failed transfer so it can be retried. */
+export function releasePendingTx(tx: PendingTx): void {
+  if (tx.status === 'processing') {
+    tx.status = 'pending';
+  }
 }
