@@ -48,8 +48,15 @@ async function api(path, options = {}) {
   return data;
 }
 
+// Log lines and names can contain model-written text; never put them in markup unescaped.
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (char) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  })[char]);
+}
+
 function cardMarkup(card) {
-  return `<span class="card">${card || '??'}</span>`;
+  return `<span class="card">${escapeHtml(card || '??')}</span>`;
 }
 
 function holeMarkup(player, phase) {
@@ -70,15 +77,15 @@ function renderTable(table) {
   els.players.innerHTML = (table.players || []).map((player) => `
     <article class="player ${player.folded ? 'folded' : ''}">
       <div class="player-name">
-        <span>${player.name}</span>
+        <span>${escapeHtml(player.name)}</span>
         <small>${player.isAgent ? 'AI' : 'Human'}</small>
       </div>
-      <div>${player.chips} chips</div>
-      <div>Bet: ${player.bet}</div>
+      <div>${escapeHtml(player.chips)} chips</div>
+      <div>Bet: ${escapeHtml(player.bet)}</div>
       <div class="hole">${holeMarkup(player, table.phase)}</div>
     </article>
   `).join('');
-  els.log.innerHTML = (table.log || []).slice().reverse().map((entry) => `<li>${entry.message}</li>`).join('');
+  els.log.innerHTML = (table.log || []).slice().reverse().map((entry) => `<li>${escapeHtml(entry.message)}</li>`).join('');
   els.actions.forEach((button) => {
     button.disabled = !table.id || table.phase === 'waiting' || table.phase === 'complete';
   });
