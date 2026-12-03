@@ -74,6 +74,26 @@ export const games = new Map<string, GameState>();
 export const pendingTxs = new Map<string, PendingTx>();
 export const paidExecutions = new Map<string, PaidExecution>();
 
+export const MAX_GAMES = Number(process.env.MAX_GAMES ?? 500);
+
+/** Drop the oldest games (and their transactions) so memory cannot grow without bound. */
+export function enforceGameLimit(max = MAX_GAMES): number {
+  let removed = 0;
+  while (games.size > max) {
+    const oldest = games.keys().next().value as string | undefined;
+    if (oldest === undefined) break;
+    games.delete(oldest);
+    for (const [txId, tx] of pendingTxs) {
+      if (tx.gameId === oldest) pendingTxs.delete(txId);
+    }
+    for (const [txId, execution] of paidExecutions) {
+      if (execution.gameId === oldest) paidExecutions.delete(txId);
+    }
+    removed += 1;
+  }
+  return removed;
+}
+
 export function createGameState(tokenId?: string, tokenTxId?: string, tokenHash?: string): GameState {
   const game: GameState = {
     id: randomUUID(),
@@ -96,6 +116,7 @@ export function createGameState(tokenId?: string, tokenTxId?: string, tokenHash?
   };
 
   games.set(game.id, game);
+  enforceGameLimit();
   addLog(game, `POKER table opened${tokenId ? ` with token ${tokenId}` : ''}.`);
   return game;
 }

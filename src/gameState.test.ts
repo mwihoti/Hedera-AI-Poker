@@ -83,3 +83,20 @@ test('publicTable never exposes the remaining deck or hidden cards', () => {
   assert.equal('remainingDeck' in table, false);
   assert.deepEqual(table.players[3].holeCards, []);
 });
+
+import { enforceGameLimit, paidExecutions } from './gameState';
+
+test('the oldest games and their transactions are evicted past the limit', () => {
+  games.clear();
+  pendingTxs.clear();
+  paidExecutions.clear();
+  const first = createGameState();
+  const second = createGameState();
+  const third = createGameState();
+  queuePendingTx({ gameId: first.id, from: '0.0.1', to: '0.0.2', amountHbar: 0.5, purpose: 'buy-in' });
+  const kept = queuePendingTx({ gameId: third.id, from: '0.0.1', to: '0.0.2', amountHbar: 0.5, purpose: 'buy-in' });
+  assert.equal(enforceGameLimit(2), 1);
+  assert.equal(games.has(first.id), false);
+  assert.equal(games.has(second.id) && games.has(third.id), true);
+  assert.deepEqual([...pendingTxs.keys()], [kept.txId]);
+});
